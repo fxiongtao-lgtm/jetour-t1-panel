@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# runtime secrets & state (never commit)
+local/.env.local
+local/.mcp_passphrase
+local/device_id.txt
+local/jetour.session.enc
+local/operations.sqlite3
+local/operations.sqlite3-*
+local/keepalive.log
+local/session_expired.flag
+local/audit.log
+local/auth.json
+local/control_pin.txt
+local/*.pem
+local/certs/
+*.pem
+*.key

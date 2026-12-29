@@ -1,0 +1,15 @@
+{
+  "state_file": "operations.sqlite3",
+  "profiles": {
+    "jetour_t1": {
+      "provider": "jetour",
+      "session_file": "jetour.session.enc",
+      "passphrase_env": "CHERY_MCP_PASSPHRASE",
+      "allow_control": true,
+      "allow_location": true,
+      "allowed_vins": [],
+      "model_code": "T1LPH",
+      "control_pin_env": "JETOUR_CONTROL_PIN"
+    }
+  }
+}

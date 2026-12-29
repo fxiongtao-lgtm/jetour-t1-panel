@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0d1117">
+<meta name="bridge-token" content="__BRIDGE_TOKEN__">
+<title>捷途山海 T1 · 车控中心</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2a3342;
+    --text:#e6edf3; --muted:#8b98a9; --accent:#3b82f6; --accent2:#22c55e;
+    --warn:#f59e0b; --danger:#ef4444; --shadow:0 8px 28px rgba(0,0,0,.35);
+    --ok-bg:rgba(34,197,94,.14); --ok-fg:#4ade80;
+    --bad-bg:rgba(239,68,68,.14); --bad-fg:#f87171;
+    --mid-bg:rgba(245,158,11,.14); --mid-fg:#fbbf24;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f2f5f9; --panel:#ffffff; --panel2:#f7f9fc; --line:#e2e8f0;
+      --text:#16202e; --muted:#64748b; --accent:#2563eb; --accent2:#16a34a;
+      --shadow:0 6px 22px rgba(15,23,42,.08);
+      --ok-bg:rgba(22,163,74,.12); --ok-fg:#15803d;
+      --bad-bg:rgba(220,38,38,.12); --bad-fg:#b91c1c;
+      --mid-bg:rgba(217,119,6,.14); --mid-fg:#b45309;
+    }
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.5;padding:22px 18px 60px}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#60a5fa);display:grid;place-items:center;font-size:20px;box-shadow:var(--shadow);flex-shrink:0}
+  h1{font-size:20px;letter-spacing:.3px}
+  .sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px}
+  .dot.on{background:var(--accent2);box-shadow:0 0 8px var(--accent2)}
+  .dot.off{background:var(--danger)}
+  .status{font-size:12px;color:var(--muted);white-space:nowrap}
+  button{font-family:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;transition:.15s}
+  button:hover{border-color:var(--accent);transform:translateY(-1px)}
+  button:active{transform:translateY(0)}
+  button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .btn-primary:hover{background:#2563eb}
+  .btn-danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
+  .btn-danger:hover{background:#dc2626}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .card .k{font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+  .card .v{font-size:28px;font-weight:700;margin-top:6px;letter-spacing:-.5px}
+  .card .v small{font-size:13px;font-weight:500;color:var(--muted);margin-left:3px}
+  .card .foot{font-size:11px;color:var(--muted);margin-top:6px}
+  .bar{height:6px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),#4ade80);border-radius:99px;transition:width .5s}
+  .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+  .pill.ok{background:var(--ok-bg);color:var(--ok-fg)}
+  .pill.bad{background:var(--bad-bg);color:var(--bad-fg)}
+  .pill.mid{background:var(--mid-bg);color:var(--mid-fg)}
+  section{margin-bottom:20px}
+  .sec-h{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;margin-bottom:12px}
+  h2{font-size:15px;font-weight:650;display:flex;align-items:center;gap:8px}
+  h2::before{content:"";width:3px;height:15px;background:var(--accent);border-radius:2px}
+  .hint{font-size:11px;color:var(--muted)}
+  .actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .act{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px;text-align:left}
+  .act b{font-size:13px}
+  .act span{font-size:11px;color:var(--muted)}
+  .tyres{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .tyre{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+  .tyre .p{font-size:11px;color:var(--muted)}
+  .tyre .val{font-size:17px;font-weight:700;margin-top:3px}
+  .tyre .val small{font-size:10px;font-weight:500;color:var(--muted)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  select,input,textarea{font-family:inherit;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;font-size:13px;outline:none}
+  select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+  textarea{width:100%;min-height:78px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+  label{font-size:12px;color:var(--muted);display:block;margin:10px 0 5px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:11px}
+  .mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted)}
+  .empty{color:var(--muted);font-size:12px;padding:14px 0;text-align:center}
+  .pager{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px}
+  .pager .info{font-size:12px;color:var(--muted)}
+  .pager .btns{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pager button{padding:6px 11px;font-size:12px;border-radius:8px}
+  .pager select{padding:6px 8px;font-size:12px}
+  .pager label{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;margin:0}
+  /* 车辆全状态分组 */
+  .dcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:10px}
+  .dcard h3{font-size:13px;font-weight:650;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+  .kvs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px}
+  .kv{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+  .kv .k{font-size:11px;color:var(--muted);display:block;line-height:1.3}
+  .kv .v{font-size:15px;font-weight:650;margin-top:2px;word-break:break-word;display:block}
+  .kv .v small{font-size:11px;font-weight:500;color:var(--muted);margin-left:2px}
+  .kv .v.na{color:var(--muted);font-weight:500}
+  .kv.ok .v{color:var(--ok-fg)}
+  .kv.warn .v{color:var(--warn)}
+  .kv.bad .v{color:var(--danger)}
+  .kv.muted .v{color:var(--muted)}
+  .rawbox{padding:0}
+  .rawbox summary{cursor:pointer;padding:14px 16px;font-size:13px;color:var(--muted);user-select:none}
+  .rawbox summary:focus{outline:none}
+  .rawgrid{padding:0 16px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:0 14px}
+  .rawl{display:flex;justify-content:space-between;gap:10px;font-size:12px;border-bottom:1px dashed var(--line);padding:5px 0}
+  .rawl .rk{color:var(--muted);font-family:ui-monospace,Consolas,monospace;font-size:11px;flex-shrink:0}
+  .rawl .rv{text-align:right;word-break:break-word;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+  /* 确认弹窗 */
+  .mask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:50;padding:18px}
+  .mask.show{display:grid}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:420px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  .modal h3{font-size:17px;margin-bottom:8px}
+  .modal p{font-size:13px;color:var(--muted);margin-bottom:14px}
+  .modal .box{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:16px;font-size:13px}
+  .modal .box .cmd{font-family:ui-monospace,Consolas,monospace;color:var(--accent);font-weight:600}
+  .modal .box .params{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted);margin-top:6px;word-break:break-all}
+  .modal .warn{font-size:11px;color:var(--warn);margin-bottom:14px}
+  .modal .row{justify-content:flex-end}
+  .toast{position:fixed;right:20px;bottom:20px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent2);border-radius:10px;padding:12px 16px;font-size:13px;box-shadow:var(--shadow);z-index:60;display:none;max-width:360px}
+  .toast.show{display:block}
+  .toast.err{border-left-color:var(--danger)}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--panel2);padding:1px 5px;border-radius:4px}
+  /* ---------- 手机适配 ---------- */
+  @media (max-width: 640px){
+    body{padding:14px 12px 52px}
+    header{gap:8px;margin-bottom:14px;flex-direction:column;align-items:stretch}
+    .brand{gap:10px}
+    .logo{width:36px;height:36px;border-radius:10px;font-size:18px}
+    h1{font-size:17px}
+    .sub{font-size:11px}
+    .tools{gap:8px;justify-content:flex-start}
+    .tools button{padding:8px 12px;font-size:13px}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+    .card{padding:12px 13px;border-radius:12px}
+    .card .k{font-size:11px}
+    .card .v{font-size:23px}
+    .card .v small{font-size:12px}
+    .card .foot{font-size:10px}
+    section{margin-bottom:16px}
+    h2{font-size:14px}
+    .actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .act{padding:12px 12px}
+    .act b{font-size:13px}
+    .tyres{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    select,input{font-size:16px}
+    textarea{font-size:14px}
+    button{padding:11px 14px}
+    .dcard{padding:12px}
+    .kvs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+    .kv{padding:7px 9px}
+    .kv .k{font-size:10.5px}
+    .kv .v{font-size:14px}
+    .rawbox summary{padding:12px}
+    .rawgrid{grid-template-columns:1fr;padding:0 12px 12px}
+    .modal{max-width:100%;padding:18px}
+    .modal .row button{flex:1}
+    .toast{left:12px;right:12px;bottom:12px;max-width:none}
+    /* 操作记录在手机上改为卡片式 */
+    .ops-table thead{display:none}
+    .ops-table,.ops-table tbody,.ops-table tr,.ops-table td{display:block;width:100%}
+    .ops-table tr{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+    .ops-table td{border:none;padding:3px 0;display:flex;justify-content:space-between;gap:14px;text-align:right;word-break:break-all}
+    .ops-table td::before{content:attr(data-label);color:var(--muted);font-size:11px;flex-shrink:0;text-align:left}
+    .ops-table td.empty{display:block;text-align:center;padding:10px 0}
+    .ops-table td.empty::before{content:none}
+    .pager{align-items:flex-start}
+    .pager .btns{width:100%}
+    .pager button{padding:8px 12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">🚙</div>
+      <div>
+        <h1>捷途山海 T1 · 车控中心</h1>
+        <div class="sub">本机桥接 · 数据不出本机 · 车控需二次确认</div>
+      </div>
+    </div>
+    <div class="tools">
+      <span class="status"><span class="dot" id="dot"></span><span id="statText">连接中…</span></span>
+      <button onclick="load()">刷新车况</button>
+    </div>
+  </header>
+
+  <section>
+    <div class="grid" id="cards"></div>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>常用车控</h2><span class="hint">点击后需二次确认才下发，单次发送不重发</span></div>
+    <div class="actions" id="quick"></div>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>车辆全状态</h2><span class="hint">云端最近一次上报 · 未确认语义的状态码按原值显示</span></div>
+    <div id="details"></div>
+    <details class="card rawbox" id="rawBox">
+      <summary>查看全部原始字段<span id="rawCount"></span></summary>
+      <div class="rawgrid" id="rawgrid"></div>
+    </details>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>四轮胎压</h2><span class="hint">STSP 读数 · kPa</span></div>
+    <div class="card"><div class="tyres" id="tyres"></div></div>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>车辆位置</h2><span class="hint">最近一次车况上报 · 仅本机可见</span></div>
+    <div class="card">
+      <div id="locBox"><div class="empty">暂无定位数据</div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>自定义指令</h2><span class="hint" id="catalogHint">仅显示可执行动作，已剔除不支持的占位项</span></div>
+    <div class="card">
+      <div class="row">
+        <div style="flex:1;min-width:220px">
+          <label>选择动作</label>
+          <select id="actSel" style="width:100%" onchange="onActChange()"></select>
+        </div>
+        <button class="btn-primary" style="align-self:flex-end" onclick="sendCustom()">下发指令</button>
+      </div>
+      <label>参数 JSON（无参数动作留空 <code>{}</code>）</label>
+      <textarea id="paramsBox">{}</textarea>
+      <div class="hint" id="schemaHint" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>操作与回执</h2><span class="hint">accepted=受理，success=执行成功</span></div>
+    <div class="card" style="overflow-x:auto">
+      <table class="ops-table">
+        <thead><tr><th>时间</th><th>动作</th><th>状态</th><th>结果码</th><th>操作号</th></tr></thead>
+        <tbody id="ops"></tbody>
+      </table>
+      <div class="pager" id="opsPager"></div>
+    </div>
+  </section>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h3 id="mTitle">确认下发车控</h3>
+    <p>此指令将真实作用于车辆，请确认无误后再下发。</p>
+    <div class="box">
+      <div class="cmd" id="mCmd"></div>
+      <div class="params" id="mParams"></div>
+    </div>
+    <div class="warn">⚠️ 单次下发、不自动重发；accepted 仅代表受理，以回执 success 为准。请留意车辆周边安全。</div>
+    <div class="row">
+      <button onclick="closeModal()">取消</button>
+      <button class="btn-danger" id="mOk" onclick="confirmSend()">确认下发</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = document.querySelector('meta[name="bridge-token"]').content;
+const QUICK = [
+  {action:'lock', label:'🔒 锁车', desc:'中控锁上锁', params:{}},
+  {action:'unlock', label:'🔓 解锁', desc:'中控锁解锁', params:{}},
+  {action:'find_car', label:'📢 鸣笛闪灯寻车', desc:'鸣笛+闪灯', params:{controlType:1}},
+  {action:'stsp:vehicle_inspection', label:'🔍 车辆检测', desc:'自检', params:{}},
+  {action:'stsp:rapid_cool', label:'❄️ 一键降温', desc:'开启极速降温', params:{enabled:1}},
+  {action:'stsp:rapid_cool', label:'🫧 降温关闭', desc:'关闭极速降温', params:{enabled:0}},
+  {action:'stsp:rapid_heat', label:'🔥 一键加热', desc:'开启极速加热', params:{enabled:1}},
+  {action:'stsp:rapid_heat', label:'🫧 加热关闭', desc:'关闭极速加热', params:{enabled:0}},
+];
+let pending = null;
+let catalog = null;
+
+const ESC_MAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>ESC_MAP[c]); }
+
+async function api(path, opts={}){
+  const h = {'X-Bridge-Token':TOKEN};
+  if(opts.body) h['Content-Type']='application/json';
+  const r = await fetch(path, {...opts, headers:{...h, ...(opts.headers||{})}});
+  return await r.json();
+}
+function toast(msg, err=false){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast show'+(err?' err':'');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.className='toast', 4000);
+}
+function pill(status, label){
+  const map={success:['ok','成功'],accepted:['mid','已受理'],pending:['mid','执行中'],
+             CMD_SUCCEED:['ok','成功'],CMD_PROCESSING:['mid','执行中'],
+             failed:['bad','失败'],rejected:['bad','拒绝']};
+  const [cls,txt]=map[status]||['mid',status||'未知'];
+  return `<span class="pill ${cls}">${label||txt}</span>`;
+}
+function renderState(st){
+  const s = st.summary || {};
+  const batt = s.battery_percent;
+  const locked = s.door_lock;
+  const cards = [
+    `<div class="card"><div class="k"><span>动力电池 SOC</span>🔋</div>
+       <div class="v">${batt==null?'—':batt}<small>%</small></div>
+       <div class="bar"><i style="width:${batt==null?0:Math.min(100,Math.max(0,batt))}%"></i></div>
+       <div class="foot">协议 ${esc(st.protocol||'—')}</div></div>`,
+    `<div class="card"><div class="k"><span>车门中控锁</span>🚪</div>
+       <div class="v" style="font-size:22px">${locked==='locked'?pill('success','已上锁'):locked==='unlocked'?pill('failed','已解锁'):pill('mid','未知')}</div>
+       <div class="foot">door_lock = ${esc(locked||'unknown')}</div></div>`,
+    `<div class="card"><div class="k"><span>发动机 / 空调</span>⚙️</div>
+       <div class="v" style="font-size:18px">${s.engine==='unknown'&&s.air==='unknown'?'<span class="pill mid">未知</span>':`引擎 ${esc(s.engine||'—')} · 空调 ${esc(s.air||'—')}`}</div>
+       <div class="foot">云端快照未给可确认状态时显示未知</div></div>`,
+    `<div class="card"><div class="k"><span>车况上报</span>🕒</div>
+       <div class="v" style="font-size:16px">${s.data_time?new Date(s.data_time).toLocaleString('zh-CN'):'—'}</div>
+       <div class="foot">云端最近一次快照，非实时物理状态</div></div>`,
+  ];
+  document.getElementById('cards').innerHTML = cards.join('');
+  renderDetails(st.details, st.raw);
+  document.getElementById('tyres').innerHTML = (st.tyres||[]).map(t=>
+    `<div class="tyre"><div class="p">${esc(t.pos)}</div><div class="val">${t.kpa==null?'—':t.kpa}<small> kPa</small></div></div>`).join('')
+    || '<div class="empty">暂无胎压数据</div>';
+  renderLocation(st.location, s.data_time);
+}
+function renderDetails(groups, raw){
+  const box = document.getElementById('details');
+  const gs = groups || [];
+  box.innerHTML = gs.length ? gs.map(g=>{
+    const items = (g.items||[]).map(it=>{
+      const na = (it.value===null || it.value===undefined || it.value==='');
+      const val = na ? '—' : esc(it.value) + (it.unit ? `<small>${esc(it.unit)}</small>` : '');
+      const cls = 'kv' + (it.tone ? ' '+it.tone : '') + (na ? ' muted' : '');
+      return `<div class="${cls}" title="${esc(it.field||'')}"><span class="k">${esc(it.label)}</span><span class="v${na?' na':''}">${val}</span></div>`;
+    }).join('');
+    return `<div class="dcard"><h3>${g.icon||''} ${esc(g.title||'')}</h3><div class="kvs">${items}</div></div>`;
+  }).join('') : '<div class="card"><div class="empty">暂无详细状态数据</div></div>';
+  const rawObj = raw || {};
+  const keys = Object.keys(rawObj).sort();
+  document.getElementById('rawCount').textContent = `（${keys.length} 项）`;
+  document.getElementById('rawgrid').innerHTML = keys.map(k=>{
+    let v = rawObj[k];
+    if(v===null || v===undefined) v = '—';
+    else if(typeof v === 'object') v = JSON.stringify(v);
+    return `<div class="rawl"><span class="rk">${esc(k)}</span><span class="rv">${esc(v)}</span></div>`;
+  }).join('') || '<div class="empty">暂无原始字段</div>';
+}
+function renderLocation(loc, fallbackTime){
+  const box = document.getElementById('locBox');
+  if(!loc || loc.latitude==null || loc.longitude==null){
+    box.innerHTML = '<div class="empty">暂无定位数据</div>';
+    return;
+  }
+  const lat = Number(loc.latitude).toFixed(6), lon = Number(loc.longitude).toFixed(6);
+  const t = loc.data_time || fallbackTime;
+  const timeTxt = t ? new Date(t).toLocaleString('zh-CN') : '—';
+  box.innerHTML = `
+    <div class="row" style="align-items:flex-end;gap:20px;flex-wrap:wrap">
+      <div><div style="font-size:11px;color:var(--muted)">纬度 LAT</div>
+        <div style="font-size:20px;font-weight:700;letter-spacing:.3px">${lat}</div></div>
+      <div><div style="font-size:11px;color:var(--muted)">经度 LON</div>
+        <div style="font-size:20px;font-weight:700;letter-spacing:.3px">${lon}</div></div>
+      <div style="flex:1;min-width:160px">
+        <div style="font-size:11px;color:var(--muted)">定位时间</div>
+        <div style="font-size:14px">${timeTxt}</div></div>
+      <div class="row" style="gap:8px">
+        <button onclick="copyCoords('${lat}','${lon}')">复制坐标</button>
+        <button onclick="openMap(${loc.latitude},${loc.longitude})">地图查看</button>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:8px">坐标来自车况上报（${esc(loc.source||'stsp-state')}），非实时物理定位；刷新车况即更新。</div>`;
+}
+function copyCoords(lat, lon){
+  const txt = lat+','+lon;
+  if(navigator.clipboard){ navigator.clipboard.writeText(txt).then(()=>toast('已复制坐标：'+txt)).catch(()=>toast('复制失败', true)); }
+  else toast('当前环境不支持剪贴板', true);
+}
+function openMap(lat, lon){
+  window.open('https://uri.amap.com/marker?position='+lon+','+lat+'&name=车辆位置', '_blank', 'noopener');
+}
+let opsAll = [];
+let opsPage = 1;
+let opsPageSize = 5;   // 默认每页 5 条
+function renderOps(ops){
+  opsAll = ops || [];
+  const total = opsAll.length;
+  const pages = Math.max(1, Math.ceil(total / opsPageSize));
+  if(opsPage > pages) opsPage = pages;
+  if(opsPage < 1) opsPage = 1;
+  const start = (opsPage - 1) * opsPageSize;
+  const slice = opsAll.slice(start, start + opsPageSize);
+  document.getElementById('ops').innerHTML = slice.length? slice.map(o=>{
+    const d=o.details||{};
+    return `<tr><td class="mono" data-label="时间">${o.created?new Date(o.created*1000).toLocaleString('zh-CN'):'—'}</td>
+      <td data-label="动作"><code>${esc(o.action)}</code></td><td data-label="状态">${pill(o.status)}</td>
+      <td class="mono" data-label="结果码">${esc(d.result_code||d.message||'—')}</td>
+      <td class="mono" data-label="操作号">${esc(o.operation_id)}</td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="empty" data-label="">暂无操作记录</td></tr>';
+  renderOpsPager(total, pages, start + 1, Math.min(start + opsPageSize, total));
+}
+function renderOpsPager(total, pages, from, to){
+  const el = document.getElementById('opsPager');
+  if(!el) return;
+  el.innerHTML = `
+    <span class="info">共 ${total} 条${total?` · 第 ${from}–${to} 条`:''}</span>
+    <span class="btns">
+      <label>每页
+        <select onchange="changePageSize(this.value)">
+          ${[5,10,20].map(n=>`<option value="${n}" ${n===opsPageSize?'selected':''}>${n}</option>`).join('')}
+        </select>条
+      </label>
+      <button onclick="gotoPage(${opsPage-1})" ${opsPage<=1?'disabled':''}>上一页</button>
+      <span class="info">${opsPage} / ${pages}</span>
+      <button onclick="gotoPage(${opsPage+1})" ${opsPage>=pages?'disabled':''}>下一页</button>
+    </span>`;
+}
+function gotoPage(p){
+  const pages = Math.max(1, Math.ceil(opsAll.length / opsPageSize));
+  opsPage = Math.min(Math.max(1, p), pages);
+  renderOps(opsAll);
+}
+function changePageSize(n){
+  opsPageSize = Math.max(1, parseInt(n, 10) || 5);
+  opsPage = 1;
+  renderOps(opsAll);
+}
+function renderQuick(){
+  document.getElementById('quick').innerHTML = QUICK.map((q,i)=>
+    `<button class="act" onclick="ask(${i})"><b>${q.label}</b><span>${q.desc}</span></button>`).join('');
+}
+const GROUP_TITLE = {
+  verified:'✅ 已实车验证',
+  mapped:'⚙️ 有协议映射（可下发）',
+  risky:'⚠️ 实测曾失败（谨慎下发）',
+  stsp:'🧩 STSP 扩展功能',
+};
+const KIND_ICON = {on:'🟢 ', off:'⚪ ', other:'🔧 ', single:'▶ '};
+async function loadCatalog(){
+  catalog = await api('/api/catalog');
+  const ex = catalog.executable;
+  if(!ex || !ex.groups){ toast('无法加载可执行动作清单', true); return; }
+  const sel=document.getElementById('actSel');
+  let html='';
+  for(const [g, title] of Object.entries(GROUP_TITLE)){
+    const list = ex.groups[g]||[];
+    if(!list.length) continue;
+    const opts = [];
+    for(const a of list){
+      for(const p of (a.presets||[{label:'执行',params:{},kind:'single'}])){
+        const full = (a.label||a.action) + ' · ' + p.label;
+        opts.push(`<option value="${a.action}" data-label="${full}" data-params='${JSON.stringify(p.params||{})}' data-note="${a.note||''}" data-kind="${p.kind||''}">${KIND_ICON[p.kind]||''}${full} [${a.action}]</option>`);
+      }
+    }
+    html += `<optgroup label="${title}">` + opts.join('') + '</optgroup>';
+  }
+  sel.innerHTML = html;
+  const total = Object.values(ex.groups).reduce((n,l)=>n+l.length,0);
+  const presetCount = sel.options.length;
+  document.getElementById('catalogHint').textContent =
+    `${total} 项动作 / ${presetCount} 条开·关预设 · 已剔除 ${ex.excluded_catalog_count} 项占位 · 🟢开 ⚪关`;
+  onActChange();
+}
+function onActChange(){
+  const sel=document.getElementById('actSel');
+  const opt=sel.options[sel.selectedIndex];
+  if(!opt) return;
+  let params = {};
+  try{ params = JSON.parse(opt.dataset.params || '{}'); }catch(e){}
+  document.getElementById('paramsBox').value = JSON.stringify(params);
+  document.getElementById('schemaHint').textContent =
+    '已选：' + opt.dataset.label + '  ·  参数已自动填好，可直接下发或微调'
+    + (opt.dataset.note ? '  ⚠️ ' + opt.dataset.note : '');
+}
+function ask(idx){
+  const q=QUICK[idx];
+  openModal(q.label.replace(/^[^\s]+\s*/,''), q.action, q.params);
+}
+function sendCustom(){
+  let params;
+  try{ params=JSON.parse(document.getElementById('paramsBox').value||'{}'); }
+  catch(e){ toast('参数 JSON 格式错误', true); return; }
+  const sel=document.getElementById('actSel');
+  const label=sel.options[sel.selectedIndex]?.dataset?.label||sel.value;
+  openModal(label, sel.value, params);
+}
+function openModal(label, action, params){
+  pending={action, parameters:params};
+  document.getElementById('mTitle').textContent='确认下发：'+label;
+  document.getElementById('mCmd').textContent=action;
+  document.getElementById('mParams').textContent=JSON.stringify(params);
+  document.getElementById('mask').classList.add('show');
+}
+function closeModal(){ document.getElementById('mask').classList.remove('show'); pending=null; }
+async function confirmSend(){
+  if(!pending) return;
+  const btn=document.getElementById('mOk'); btn.disabled=true; btn.textContent='下发中…';
+  try{
+    const r=await api('/api/control',{method:'POST',body:JSON.stringify({...pending,confirm:true})});
+    const c=r.control||{}, rc=r.receipt||{};
+    if(c.ok){
+      const st=(rc.data||{}).status||(c.data||{}).status||'accepted';
+      toast(`已下发 ${pending.action} · ${st}（以回执 success 为准）`);
+    } else {
+      toast('下发失败：'+((c.error&&c.error.message)||'未知'), true);
+    }
+    closeModal(); await load();
+  }catch(e){ toast('网络异常：'+e.message, true); }
+  finally{ btn.disabled=false; btn.textContent='确认下发'; }
+}
+async function load(){
+  try{
+    const o=await api('/api/overview');
+    document.getElementById('dot').className='dot '+(o.state&&o.state.ok?'on':'off');
+    document.getElementById('statText').textContent=(o.state&&o.state.ok)?'已连接 · 会话有效':'连接异常';
+    if(o.state&&o.state.ok) renderState(o.state);
+    renderOps((o.operations||{}).operations||[]);
+  }catch(e){
+    document.getElementById('dot').className='dot off';
+    document.getElementById('statText').textContent='无法连接本机服务';
+    toast('加载失败：'+e.message, true);
+  }
+}
+renderQuick();
+load();
+loadCatalog();
+setInterval(load, 60000);
+</script>
+</body>
+</html>

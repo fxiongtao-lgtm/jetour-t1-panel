@@ -1,0 +1,31 @@
+[Unit]
+Description=Jetour T1 Car Control Panel (public, login auth)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/jetour/jetour-public
+Environment=JETOUR_BIND=0.0.0.0
+Environment=JETOUR_PUBLIC_PORT=8446
+Environment=JETOUR_TLS_CERT=/opt/jetour/jetour-public/certs/server.crt
+Environment=JETOUR_TLS_KEY=/opt/jetour/jetour-public/certs/server.key
+ExecStart=/opt/jetour/jetour-public/.venv/bin/python local/public_server.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/jetour/jetour-public/local
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
