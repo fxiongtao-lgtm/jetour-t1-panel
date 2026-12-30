@@ -384,18 +384,54 @@ def brief_state(a):
     }
 
 
+def journal_db_path():
+    """本地操作流水 SQLite 路径（profiles.json 的 state_file）。"""
+    try:
+        cfg = json.loads((HERE / "profiles.json").read_text(encoding="utf-8"))
+        p = Path(cfg.get("state_file") or "operations.sqlite3").expanduser()
+        if not p.is_absolute():
+            p = HERE / p
+        return p
+    except Exception:
+        return HERE / "operations.sqlite3"
+
+
+def journal_created_map():
+    """从本地流水库读取 operation_id -> created(unix 秒)。
+
+    SDK 的 operation_view 不返回 created 字段，这里直接从 sqlite 补齐，
+    用于回执列表显示操作时间。
+    """
+    db_path = journal_db_path()
+    if not db_path.exists():
+        return {}
+    try:
+        db = sqlite3.connect(str(db_path), timeout=3)
+        try:
+            rows = db.execute("SELECT id, created FROM operations").fetchall()
+        finally:
+            db.close()
+        return {r[0]: r[1] for r in rows}
+    except Exception:
+        return {}
+
+
 def brief_operations(a):
     ops = a.call_tool("list_operations", {"profile": PROFILE})
     if not ops.get("ok"):
         return ops
+    created_map = journal_created_map()
     rows = []
     for op in (ops.get("data") or {}).get("operations", []):
+        created = op.get("created")
+        if created is None:
+            created = created_map.get(op.get("operation_id"))
         rows.append({
             "operation_id": op["operation_id"],
             "action": op["action"],
             "status": op["status"],
             "details": op.get("details") or {},
-            "created": op.get("created"),
+            "created": created,
         })
     return {"ok": True, "operations": rows}
 

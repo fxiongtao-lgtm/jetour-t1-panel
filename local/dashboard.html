@@ -307,6 +307,30 @@ let catalog = null;
 
 const ESC_MAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>ESC_MAP[c]); }
+function parseTime(v){
+  if(v==null || v==='') return null;
+  const s = String(v).trim();
+  let d;
+  if(/^\d+(\.\d+)?$/.test(s)){
+    const n = Number(s);
+    d = new Date(n < 1e12 ? n * 1000 : n);   // 兼容秒 / 毫秒时间戳
+  } else {
+    d = new Date(s);
+  }
+  return isNaN(d.getTime()) ? null : d;
+}
+function fmtTime(v){
+  const d = parseTime(v); if(!d) return '—';
+  const p = n => String(n).padStart(2,'0');
+  const now = new Date();
+  const t = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  return (d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate())
+    ? `今天 ${t}` : `${p(d.getMonth()+1)}-${p(d.getDate())} ${t}`;
+}
+function fullTime(v){
+  const d = parseTime(v);
+  return d ? d.toLocaleString('zh-CN', {hour12:false}) : '';
+}
 
 async function api(path, opts={}){
   const h = {'X-Bridge-Token':TOKEN};
@@ -480,7 +504,7 @@ function renderOps(ops){
     const cls = [];
     if(LIVE_STATUS.has(o.status)) cls.push('active-op');
     if((freshOps.get(o.operation_id)||0) > now) cls.push('fresh');
-    return `<tr${cls.length?` class="${cls.join(' ')}"`:''}><td class="mono" data-label="时间">${o.created?new Date(o.created*1000).toLocaleString('zh-CN'):'—'}</td>
+    return `<tr${cls.length?` class="${cls.join(' ')}"`:''}><td class="mono" data-label="时间" title="${esc(fullTime(o.created))}">${fmtTime(o.created)}</td>
       <td data-label="动作"><code>${esc(o.action)}</code></td><td data-label="状态">${pill(o.status)}</td>
       <td class="mono" data-label="结果码">${esc(d.result_code||d.message||'—')}</td>
       <td class="mono" data-label="操作号">${esc(o.operation_id)}${btn}</td></tr>`;
