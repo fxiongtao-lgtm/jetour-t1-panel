@@ -64,6 +64,15 @@
   .card .foot{font-size:11px;color:var(--muted);margin-top:6px}
   .bar{height:6px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
   .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),#4ade80);border-radius:99px;transition:width .5s}
+  /* 顶部关键指标卡（油量/能耗/里程/充电/温度） */
+  .card.metric .v{font-size:25px}
+  .card.metric .v small{font-size:11px}
+  .bar.fuel>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+  .temp-lines{display:flex;flex-direction:column;gap:3px;margin-top:8px}
+  .temp-lines .tl{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .temp-lines .tl>span{font-size:12px;color:var(--muted)}
+  .temp-lines .tl b{font-size:22px;font-weight:700;letter-spacing:-.3px}
+  .temp-lines .tl b small{font-size:11px;font-weight:500;color:var(--muted)}
   .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
   .pill.ok{background:var(--ok-bg);color:var(--ok-fg)}
   .pill.bad{background:var(--bad-bg);color:var(--bad-fg)}
@@ -184,6 +193,11 @@
     .card .v{font-size:23px}
     .card .v small{font-size:12px}
     .card .foot{font-size:10px}
+    .card.metric .v{font-size:21px}
+    .card.metric .v small{font-size:10px}
+    .temp-lines{margin-top:6px;gap:2px}
+    .temp-lines .tl b{font-size:18px}
+    .temp-lines .tl b small{font-size:10px}
     section{margin-bottom:16px}
     h2{font-size:14px}
     .actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -385,6 +399,11 @@ function pill(status, label){
 }
 function renderState(st){
   const s = st.summary || {};
+  const m = st.metrics || {};
+  const na = v => (v===null||v===undefined||v==='') ? '—' : v;
+  const fuelPct = parseFloat(m.fuel);
+  const fuelWidth = isFinite(fuelPct) ? Math.min(100, Math.max(0, fuelPct)) : 0;
+  const chargeCls = m.charge_code===4 ? 'bad' : (m.charge_code===1 || m.charge_code===2) ? 'ok' : 'mid';
   const batt = s.battery_percent;
   const locked = s.door_lock;
   const cards = [
@@ -399,6 +418,28 @@ function renderState(st){
     `<div class="card"><div class="k"><span>车况上报</span>🕒</div>
        <div class="v" style="font-size:16px">${s.data_time?new Date(s.data_time).toLocaleString('zh-CN'):'—'}</div>
        <div class="foot">云端最近一次快照，非实时物理状态</div></div>`,
+    `<div class="card metric"><div class="k"><span>剩余油量</span>⛽</div>
+       <div class="v">${na(m.fuel)}<small>%</small></div>
+       <div class="bar fuel"><i style="width:${fuelWidth}%"></i></div>
+       <div class="foot">油箱剩余比例 · fuelLevel</div></div>`,
+    `<div class="card metric"><div class="k"><span>充电状态</span>🔌</div>
+       <div class="v" style="font-size:20px">${m.charge?`<span class="pill ${chargeCls}">${esc(m.charge)}</span>`:'<span class="pill mid">未知</span>'}</div>
+       <div class="foot">云端充电状态上报</div></div>`,
+    `<div class="card metric"><div class="k"><span>平均油耗</span>🛢️</div>
+       <div class="v">${na(m.avg_fuel)}<small>L/100km</small></div>
+       <div class="foot">云端累计平均 · avgFuelConsumption</div></div>`,
+    `<div class="card metric"><div class="k"><span>平均电耗</span>⚡</div>
+       <div class="v">${na(m.avg_power)}<small>kWh/100km</small></div>
+       <div class="foot">云端累计平均 · powerCons</div></div>`,
+    `<div class="card metric"><div class="k"><span>总里程</span>🛣️</div>
+       <div class="v">${na(m.mileage)}<small>km</small></div>
+       <div class="foot">整车累计行驶里程 · mileage</div></div>`,
+    `<div class="card metric"><div class="k"><span>车内外温度</span>🌡️</div>
+       <div class="temp-lines">
+         <div class="tl"><span>车内</span><b>${na(m.temp_in)}<small> ℃</small></b></div>
+         <div class="tl"><span>车外</span><b>${na(m.temp_out)}<small> ℃</small></b></div>
+       </div>
+       <div class="foot">云端快照温度，非实时</div></div>`,
   ];
   document.getElementById('cards').innerHTML = cards.join('');
   renderOpCard();

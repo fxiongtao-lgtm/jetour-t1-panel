@@ -307,23 +307,6 @@ def stsp_state_details(raw, summary=None):
             num("alarmMode", "报警模式"),
             num("wiperStatus", "雨刷状态"),
         ]},
-        {"title": "座舱与舒适", "icon": "💺", "items": [
-            num("steeringWheelHeatStatus", "方向盘加热"),
-            num("driveSeatHeatGearStatus", "主驾座椅加热"),
-            num("copilotSeatHeatGearStatus", "副驾座椅加热"),
-            num("driveSeatVentilateGearStatus", "主驾座椅通风"),
-            num("copilotSeatHeatVentilateGearStatus", "副驾座椅通风"),
-            num("backLeftSeatStatus", "后排左座加热"),
-            num("backMiddleSeatStatus", "后排中座加热"),
-            num("backRightSeatStatus", "后排右座加热"),
-            num("backLeftSeatVentilateStatus", "后排左座通风"),
-            num("backMiddleSeatVentilateStatus", "后排中座通风"),
-            num("backRightSeatVentilateStatus", "后排右座通风"),
-            num("refrigeSwitchStatus", "冰箱开关"),
-            num("refrigeTime", "冰箱定时"),
-            num("sterilize", "消毒"),
-            num("sterilizeStatus", "消毒状态"),
-        ]},
         {"title": "灯光", "icon": "💡", "items": [
             num("headLight", "近光灯"),
             num("highBeamLight", "远光灯"),
@@ -333,6 +316,31 @@ def stsp_state_details(raw, summary=None):
             num("lightShowModel", "灯光秀模式"),
         ]},
     ]
+
+
+def stsp_metrics(raw):
+    """顶部核心卡片的关键指标：值已格式化为字符串，None 表示未知（前端显示 —）。
+
+    -1 在 STSP 里通常是"无效/不支持"占位，按未知处理，避免把 -1 当成真实读数。
+    """
+    def m(key, dec=2):
+        f = _to_float(raw.get(key))
+        if f is None or f == -1.0:
+            return None
+        return _fmt_num(f, dec)
+
+    cs = _to_float(raw.get("chargeStatus"))
+    code = int(cs) if cs is not None and int(cs) in _CHARGE_TEXT else None
+    return {
+        "fuel": m("fuelLevel"),
+        "avg_fuel": m("avgFuelConsumption"),
+        "avg_power": m("powerCons"),
+        "mileage": m("mileage"),
+        "charge": _CHARGE_TEXT.get(code) if code is not None else m("chargeStatus"),
+        "charge_code": code,
+        "temp_in": m("internalTemperatureRaw", 1),
+        "temp_out": m("externalTemperatureRaw", 1),
+    }
 
 
 def brief_state(a):
@@ -375,6 +383,7 @@ def brief_state(a):
         "ok": True,
         "protocol": data.get("protocol"),
         "summary": summary,
+        "metrics": stsp_metrics(raw),
         "tyres": tyres,
         "location": location,
         "tyre_warning": health.get("tyre_warning"),
