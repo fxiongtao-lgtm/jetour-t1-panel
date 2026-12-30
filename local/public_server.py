@@ -61,9 +61,15 @@ TLS_KEY = os.environ.get("JETOUR_TLS_KEY", "")
 TRUST_PROXY = os.environ.get("JETOUR_TRUST_PROXY", "0") == "1"
 ALLOW_IPS = {x.strip() for x in os.environ.get("JETOUR_ALLOW_IPS", "").split(",") if x.strip()}
 
-SESSION_IDLE = 30 * 60        # 空闲 30 分钟失效
-SESSION_ABS = 12 * 3600       # 绝对有效期 12 小时
+SESSION_IDLE = 30 * 60        # 未勾选「记住」：空闲 30 分钟失效
+SESSION_ABS = 12 * 3600       # 未勾选「记住」：绝对有效期 12 小时
+# 勾选「记住这台设备」后的长期会话（滚动续期，长期不用才过期）
+REMEMBER_IDLE = 365 * 24 * 3600      # 空闲 1 年才清理
+REMEMBER_ABS = 10 * 365 * 24 * 3600  # 绝对上限 10 年
+REMEMBER_COOKIE = 400 * 24 * 3600    # Cookie Max-Age（Chrome 上限 400 天，每次访问滚动刷新）
+REMEMBER_TOUCH = 6 * 3600            # 距上次续期超过 6 小时才重发 Set-Cookie
 COOKIE_NAME = "jtsid"
+SESS_FILE = HERE / "sessions.json"   # 持久化会话（键为 sid 的 SHA-256，不落原始令牌）
 
 FAIL_LIMIT = 5                # 连续失败 5 次锁定
 FAIL_WINDOW = 600             # 10 分钟统计窗口
@@ -153,36 +159,128 @@ def save_auth(data):
 
 # ---------------------------------------------------------------- 会话 / 限流
 
-def new_session(ip):
+def _sid_key(sid):
+    """会话在内存/磁盘中的键：sid 的 SHA-256（磁盘上不保存可直接使用的令牌）。"""
+    return hashlib.sha256(sid.encode("utf-8")).hexdigest()
+
+
+def _save_sessions_locked():
+    """持久化未过期的会话（调用方需持有 SESS_LOCK）。任何异常都不能影响请求。"""
+    try:
+        now = time.time()
+        data = {}
+        for key, s in SESSIONS.items():
+            if not s.get("remember"):
+                continue  # 短会话只存内存，重启即失效
+            idle, absn = REMEMBER_IDLE, REMEMBER_ABS
+            if now - s["created"] > absn or now - s["last"] > idle:
+                continue
+            data[key] = s
+        tmp = SESS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, SESS_FILE)
+        try:
+            os.chmod(SESS_FILE, 0o600)
+        except OSError:
+            pass
+    except Exception:
+        pass
+
+
+def load_sessions():
+    """启动时恢复持久化会话（仅长期「记住」的会话会被保留）。"""
+    try:
+        if not SESS_FILE.is_file():
+            return
+        raw = json.loads(SESS_FILE.read_text(encoding="utf-8") or "{}")
+        now = time.time()
+        with SESS_LOCK:
+            for key, s in (raw or {}).items():
+                if not isinstance(s, dict) or not s.get("csrf"):
+                    continue
+                if not s.get("remember"):
+                    continue
+                if now - s.get("created", 0) > REMEMBER_ABS or now - s.get("last", 0) > REMEMBER_IDLE:
+                    continue
+                SESSIONS[key] = s
+    except Exception:
+        pass
+
+
+def new_session(ip, remember=False):
     sid = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
     now = time.time()
     with SESS_LOCK:
-        SESSIONS[sid] = {"csrf": csrf, "created": now, "last": now, "ip": ip}
+        SESSIONS[_sid_key(sid)] = {"csrf": csrf, "created": now, "last": now, "ip": ip,
+                                   "remember": bool(remember), "touch": now}
+        _save_sessions_locked()
     return sid, csrf
 
 
 def find_session(sid, ip):
+    """查找并推进会话。返回 (session, renewed)：
+
+    - 未记住设备：严格绑定来源 IP，30 分钟空闲 / 12 小时绝对过期；
+    - 已记住设备（长期登录）：不因换网络（IP 变化）掉线，空闲/绝对上限极长，到期前滚动续期。
+    """
     if not sid:
-        return None
+        return None, False
     now = time.time()
+    key = _sid_key(sid)
     with SESS_LOCK:
-        s = SESSIONS.get(sid)
+        s = SESSIONS.get(key)
         if not s:
-            return None
-        if now - s["created"] > SESSION_ABS or now - s["last"] > SESSION_IDLE:
-            SESSIONS.pop(sid, None)
-            return None
-        # 绑定来源 IP，盗用 Cookie 也无法异地使用
-        if s["ip"] != ip:
-            return None
+            return None, False
+        if s.get("remember"):
+            idle, absn = REMEMBER_IDLE, REMEMBER_ABS
+        else:
+            idle, absn = SESSION_IDLE, SESSION_ABS
+        if now - s["created"] > absn or now - s["last"] > idle:
+            SESSIONS.pop(key, None)
+            _save_sessions_locked()
+            return None, False
+        if not s.get("remember") and s["ip"] != ip:
+            # 普通会话仍绑定来源 IP，盗用 Cookie 也无法异地使用
+            return None, False
         s["last"] = now
-        return s
+        if s.get("remember") and s["ip"] != ip:
+            # 手机在 Wi-Fi/蜂窝之间切换会换 IP：长期会话放行并记录新 IP
+            s["ip"] = ip
+            s["ip_changed"] = now
+            ip_changed = True
+        else:
+            ip_changed = False
+        renewed = bool(s.get("remember") and now - s.get("touch", 0) > REMEMBER_TOUCH)
+        if renewed:
+            s["touch"] = now
+            _save_sessions_locked()
+    if ip_changed:
+        audit("session_ip_change", ip, "remember=1")
+    return s, renewed
 
 
 def drop_session(sid):
+    if not sid:
+        return
     with SESS_LOCK:
-        SESSIONS.pop(sid, None)
+        SESSIONS.pop(_sid_key(sid), None)
+        _save_sessions_locked()
+
+
+def drop_all_sessions():
+    with SESS_LOCK:
+        SESSIONS.clear()
+        _save_sessions_locked()
+
+
+def session_cookie(sid, remember=False, secure=False):
+    """构造 Set-Cookie 值。remember=True 用长 Max-Age，实现「一次登录长期有效」。"""
+    max_age = REMEMBER_COOKIE if remember else SESSION_ABS
+    c = f"{COOKIE_NAME}={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}"
+    if secure:
+        c += "; Secure"
+    return c
 
 
 def _fail_record(ip):
@@ -294,6 +392,9 @@ class Handler(BaseHTTPRequestHandler):
         )
         if self._is_secure():
             self.send_header("Strict-Transport-Security", "max-age=15552000; includeSubDomains")
+        if getattr(self, "_pending_cookie", None):
+            self.send_header("Set-Cookie", self._pending_cookie)
+            self._pending_cookie = None
         for k, v in (extra or []):
             self.send_header(k, v)
         self.end_headers()
@@ -331,12 +432,19 @@ class Handler(BaseHTTPRequestHandler):
     def _session(self):
         """返回 (session, reason)：reason in (None, 'noauth', 'csrf'|'expired')"""
         ip = self._ip()
-        sess = find_session(self._sid_from_cookie(), ip)
+        sid = self._sid_from_cookie()
+        sess, renewed = find_session(sid, ip)
         if not sess:
             return None, "noauth"
         if not hmac.compare_digest(self.headers.get("X-Bridge-Token", ""), sess["csrf"]):
             return None, "csrf"
+        self._renew_cookie(sid, sess, renewed)
         return sess, None
+
+    def _renew_cookie(self, sid, sess, renewed):
+        """长期会话滚动续期：距上次续期超过阈值时重发 Set-Cookie 延长有效期。"""
+        if renewed and sid and sess.get("remember"):
+            self._pending_cookie = session_cookie(sid, True, self._is_secure())
 
     def _ip_allowed(self):
         if not ALLOW_IPS:
@@ -358,16 +466,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, b"not found", "text/plain; charset=utf-8")
             return
         if path in ("/", "/index.html"):
-            sess = find_session(self._sid_from_cookie(), self._ip())
+            sid = self._sid_from_cookie()
+            sess, renewed = find_session(sid, self._ip())
             if not sess:
                 self._redirect("/login")
                 return
+            self._renew_cookie(sid, sess, renewed)
             raw = ws.HTML_FILE.read_text(encoding="utf-8")
             body = render_dashboard(raw, sess["csrf"]).encode("utf-8")
             self._send(200, body)
             return
         if path == "/login":
-            if find_session(self._sid_from_cookie(), self._ip()):
+            if find_session(self._sid_from_cookie(), self._ip())[0]:
                 self._redirect("/")
                 return
             if not LOGIN_HTML.exists():
@@ -504,13 +614,11 @@ class Handler(BaseHTTPRequestHandler):
                             "message": "口令或动态码错误。"}, 401)
             return
         clear_fails(ip)
-        sid, _csrf = new_session(ip)
-        # 正常登录不重置「记住」——固定 12h 绝对有效期，30min 空闲超时
-        cookie = f"{COOKIE_NAME}={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_ABS}"
-        if self._is_secure():
-            cookie += "; Secure"
-        audit("login_ok", ip)
-        self._json({"ok": True}, 200, [("Set-Cookie", cookie)])
+        remember = data.get("remember") is True
+        sid, _csrf = new_session(ip, remember=remember)
+        cookie = session_cookie(sid, remember=remember, secure=self._is_secure())
+        audit("login_ok", ip, f"remember={1 if remember else 0}")
+        self._json({"ok": True, "remember": remember}, 200, [("Set-Cookie", cookie)])
 
 
 # ---------------------------------------------------------------- 维护线程
@@ -601,11 +709,18 @@ def main():
         print("已写入 local/control_pin.txt")
         return 0
 
+    if len(sys.argv) > 1 and sys.argv[1] == "revoke-sessions":
+        # 吊销全部登录态（含长期「记住」的会话），下次访问需重新登录
+        drop_all_sessions()
+        print("已吊销全部登录会话（sessions.json 已清空）；如服务正在运行，请再重启服务使内存中的会话立即失效。")
+        return 0
+
     if not load_auth() or not (load_auth() or {}).get("password"):
         print("尚未设置访问口令。请先运行：python local/public_server.py set-password", file=sys.stderr)
         return 2
 
     load_env()
+    load_sessions()  # 恢复持久化的长期会话（服务重启不掉线）
     ws.get_adapter()  # 预热：启动即确认会话可用
     srv = ThreadingHTTPServer((BIND, PORT), Handler)
     tls = False

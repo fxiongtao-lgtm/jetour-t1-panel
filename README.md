@@ -17,7 +17,7 @@
 - **公网版鉴权**（`public_server.py`）：
   - 访问口令 scrypt 哈希存储（`auth.json`）
   - 可选 TOTP 动态验证码（纯 Python RFC 6238）
-  - HttpOnly + SameSite=Strict 会话 Cookie（绑定来源 IP，30 分钟空闲 / 12 小时绝对过期）
+  - HttpOnly + SameSite=Strict 会话 Cookie；登录页可勾选「记住这台设备」：长期会话（滚动续期、换网络不踢、持久化到 `sessions.json` 服务重启不掉线，仅手动退出或 `revoke-sessions` 失效）；未勾选则仍为 30 分钟空闲 / 12 小时绝对过期且绑定来源 IP
   - 每会话 CSRF Token（`X-Bridge-Token`）
   - 按 IP 防爆破（5 次失败锁 15 分钟，递增封顶 2 小时）+ 限流
   - CSP 等安全响应头、审计日志 `audit.log`

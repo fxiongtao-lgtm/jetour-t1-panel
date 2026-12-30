@@ -90,6 +90,7 @@ python local\public_server.py
 ## 7. 日常运维
 
 - 审计日志：`local/audit.log`（登录成败、车控下发、令牌刷新；不含口令/token）
+- 会话策略：登录页勾选「记住这台设备」（默认勾选）→ 长期会话，重启服务/换 Wi-Fi 都不掉线，只在手动「退出登录」或执行 `revoke-sessions` 时失效；未勾选则 30 分钟空闲 / 12 小时绝对过期并绑定来源 IP。长期会话持久化在 `local/sessions.json`（0600，键为 cookie 值的 SHA-256，不存原始令牌；`public_server.py revoke-sessions` 可一键全端下线，运行中的服务需重启使内存会话同步失效）
 - 备份：`local/` 目录整份加密备份（含会话与凭据）
 - 轮换口令：`python local\public_server.py set-password`
 - 退出登录：面板右上角「退出登录」，会话立即作废
