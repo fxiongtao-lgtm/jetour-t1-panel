@@ -23,6 +23,7 @@
   - CSP 等安全响应头、审计日志 `audit.log`
   - 内建 HTTPS（自签证书）或反代模式（`JETOUR_TRUST_PROXY=1`）
 - **令牌保活**：启动 5 分钟后首刷、之后每 6 小时用 PIN 刷新 `jtwToken`（`refresh_control_token.py`）。
+- **手机当 App 用（PWA）**：内置 `local/manifest.webmanifest` 与 `local/icons/`（含 180×180 `apple-touch-icon`），页面带 `apple-mobile-web-app-*` 元信息与安全区适配；iOS Safari「添加到主屏幕」即全屏运行。前提是 HTTPS 证书受系统信任（iOS 主屏幕独立窗口不弹证书警告，自签证书会白屏），做法见 `local/DEPLOY_PUBLIC.md` 第 8 节。图标可用 `python local/make_icons.py` 重新生成。
 
 ## 目录结构
 

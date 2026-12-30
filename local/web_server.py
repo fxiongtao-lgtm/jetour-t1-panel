@@ -54,6 +54,16 @@ BASE = HERE
 HTML_FILE = HERE / "dashboard.html"
 PORT = int(os.environ.get("JETOUR_WEB_PORT", "8765"))
 
+# PWA / iOS 主屏幕静态资源（本机版与公网版共用同一批文件）
+STATIC_ASSETS = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+    "/icons/icon-192.png": ("icons/icon-192.png", "image/png"),
+    "/icons/icon-512.png": ("icons/icon-512.png", "image/png"),
+    "/icons/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png"),
+    "/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png"),
+    "/apple-touch-icon-precomposed.png": ("icons/apple-touch-icon.png", "image/png"),
+}
+
 
 def load_secrets():
     """从本地配置读取口令与车控密码注入环境变量，不打印任何明文。"""
@@ -620,6 +630,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        if path in STATIC_ASSETS:
+            rel, ctype = STATIC_ASSETS[path]
+            asset = HERE / rel
+            if not asset.is_file():
+                self.send_error(404)
+                return
+            body = asset.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path in ("/", "/index.html"):
             # 页面本身也需要同源校验：只允许本机 Host
             host = self.headers.get("Host", "")

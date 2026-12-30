@@ -93,3 +93,18 @@ python local\public_server.py
 - 备份：`local/` 目录整份加密备份（含会话与凭据）
 - 轮换口令：`python local\public_server.py set-password`
 - 退出登录：面板右上角「退出登录」，会话立即作废
+
+## 8. 手机端当 App 用（PWA / iOS 主屏幕）
+
+面板已内置 PWA 能力（`manifest.webmanifest` + `icons/` + iOS 元信息），无需打包 ipa：
+
+1. **证书先受信任**。iOS 的「主屏幕 App」是独立 WebView 窗口，不弹证书警告页，自签证书会直接白屏。
+   推荐两种做法之一：
+   - 有域名：用 Caddy/Nginx + Let's Encrypt（见 4. 方式 A），全设备天然受信任；
+   - 无域名：建私有根 CA 重签服务器证书（叶子证书需带 `subjectAltName=IP:服务器IP` 与 `extendedKeyUsage=serverAuth`），
+     把根证书包成 `.mobileconfig` 描述文件发给手机安装，再到 设置 → 通用 → 关于本机 → 证书信任设置 打开完全信任。
+     生成脚本见仓库外的 `tools/setup_ca_remote.sh` / `tools/build_ca_share.py`。
+2. **Safari 打开 `https://服务器:端口/`**（应无任何证书警告）→ 分享 → 添加到主屏幕。
+3. 桌面出现「T1 车控」图标，打开即全屏运行（`display: standalone`），状态栏颜色跟随 `theme-color`。
+4. 注意：主屏幕 App 与 Safari 的 Cookie 不互通，首次打开需重新登录一次；会话 30 分钟空闲失效，面板会跳回登录页。
+5. 图标可用 `python local/make_icons.py` 重新生成（依赖 Pillow，纯离线）。

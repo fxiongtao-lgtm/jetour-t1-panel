@@ -44,6 +44,16 @@ LOGIN_HTML = HERE / "login.html"
 AUDIT_LOG = HERE / "audit.log"
 PIN_FILE = HERE / "control_pin.txt"
 
+# PWA / iOS 主屏幕所需的静态资源（不含敏感信息，无需登录即可获取）
+STATIC_ASSETS = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
+    "/icons/icon-192.png": ("icons/icon-192.png", "image/png"),
+    "/icons/icon-512.png": ("icons/icon-512.png", "image/png"),
+    "/icons/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png"),
+    "/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png"),
+    "/apple-touch-icon-precomposed.png": ("icons/apple-touch-icon.png", "image/png"),
+}
+
 BIND = os.environ.get("JETOUR_BIND", "127.0.0.1")
 PORT = int(os.environ.get("JETOUR_PUBLIC_PORT", "8790"))
 TLS_CERT = os.environ.get("JETOUR_TLS_CERT", "")
@@ -338,6 +348,14 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if not self._ip_allowed():
             self._json({"ok": False, "error": "forbidden"}, 403)
+            return
+        if path in STATIC_ASSETS:
+            rel, ctype = STATIC_ASSETS[path]
+            asset = HERE / rel
+            if asset.is_file():
+                self._send(200, asset.read_bytes(), ctype)
+            else:
+                self._send(404, b"not found", "text/plain; charset=utf-8")
             return
         if path in ("/", "/index.html"):
             sess = find_session(self._sid_from_cookie(), self._ip())
