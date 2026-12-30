@@ -416,6 +416,31 @@ def journal_created_map():
         return {}
 
 
+_ACTION_LABEL_CACHE = None
+
+
+def action_label(action):
+    """action -> 中文动作名，供操作与回执列表展示（未知动作原样返回 code）。"""
+    global _ACTION_LABEL_CACHE
+    if _ACTION_LABEL_CACHE is None:
+        m = {}
+        try:
+            for k, v in (control_catalog() or {}).items():
+                if isinstance(v, dict) and v.get("label"):
+                    m[k] = v["label"]
+        except Exception:
+            pass
+        for items in (EXECUTABLE.get("groups") or {}).values():
+            for it in items:
+                if it.get("label"):
+                    m[it["action"]] = it["label"]
+        for name, label in STSP_LABELS.items():
+            m.setdefault("stsp:" + name, label)
+        m.update({"lock": "锁车", "unlock": "解锁"})
+        _ACTION_LABEL_CACHE = m
+    return _ACTION_LABEL_CACHE.get(action) or action
+
+
 def brief_operations(a):
     ops = a.call_tool("list_operations", {"profile": PROFILE})
     if not ops.get("ok"):
@@ -429,6 +454,7 @@ def brief_operations(a):
         rows.append({
             "operation_id": op["operation_id"],
             "action": op["action"],
+            "label": action_label(op["action"]),
             "status": op["status"],
             "details": op.get("details") or {},
             "created": created,

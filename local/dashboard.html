@@ -110,6 +110,8 @@
   .ops-table tr.fresh{animation:rowFlash 3s ease-out}
   @keyframes rowFlash{0%{background:rgba(59,130,246,.28)}100%{background:transparent}}
   .ops-table tr.active-op td[data-label="状态"] .pill{animation:pulse 1.4s ease-in-out infinite}
+  .act-name{font-size:13px;font-weight:600;line-height:1.35}
+  .act-code{display:block;font-family:ui-monospace,Consolas,monospace;font-size:10px;color:var(--muted);margin-top:1px}
   /* 车辆全状态分组 */
   .dcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:10px}
   .dcard h3{font-size:13px;font-weight:650;margin-bottom:10px;display:flex;align-items:center;gap:6px}
@@ -505,7 +507,7 @@ function renderOps(ops){
     if(LIVE_STATUS.has(o.status)) cls.push('active-op');
     if((freshOps.get(o.operation_id)||0) > now) cls.push('fresh');
     return `<tr${cls.length?` class="${cls.join(' ')}"`:''}><td class="mono" data-label="时间" title="${esc(fullTime(o.created))}">${fmtTime(o.created)}</td>
-      <td data-label="动作"><code>${esc(o.action)}</code></td><td data-label="状态">${pill(o.status)}</td>
+      <td data-label="动作"><div><div class="act-name">${esc(o.label||o.action)}</div><span class="act-code">${esc(o.action)}</span></div></td><td data-label="状态">${pill(o.status)}</td>
       <td class="mono" data-label="结果码">${esc(d.result_code||d.message||'—')}</td>
       <td class="mono" data-label="操作号">${esc(o.operation_id)}${btn}</td></tr>`;
   }).join('') : '<tr><td colspan="5" class="empty" data-label="">暂无操作记录</td></tr>';
