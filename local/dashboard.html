@@ -437,7 +437,8 @@ function openMap(lat, lon){
 }
 let opsAll = [];
 let opsPage = 1;
-let opsPageSize = 5;   // 默认每页 5 条
+let opsPageSize = 1;   // 默认每页 1 条（只展示最新一条，翻页看历史）
+let opsAnchor = null;  // 翻到历史页时锚定首条 op_id，新操作到来不漂移
 let opsSig = '';
 let opsLoadedOnce = false;
 const knownOps = new Set();
@@ -493,6 +494,11 @@ async function resolveOp(opId){
 function renderOps(ops){
   opsAll = ops || [];
   const total = opsAll.length;
+  if(opsAnchor){
+    const idx = opsAll.findIndex(o=>o.operation_id===opsAnchor);
+    if(idx >= 0) opsPage = Math.floor(idx / opsPageSize) + 1;
+    else { opsAnchor = null; opsPage = 1; }
+  }
   const pages = Math.max(1, Math.ceil(total / opsPageSize));
   if(opsPage > pages) opsPage = pages;
   if(opsPage < 1) opsPage = 1;
@@ -517,25 +523,30 @@ function renderOpsPager(total, pages, from, to){
   const el = document.getElementById('opsPager');
   if(!el) return;
   el.innerHTML = `
-    <span class="info">共 ${total} 条${total?` · 第 ${from}–${to} 条`:''}</span>
+    <span class="info">共 ${total} 条${total?` · ${from===to?`第 ${from} 条`:`第 ${from}–${to} 条`}`:''}</span>
     <span class="btns">
       <label>每页
         <select onchange="changePageSize(this.value)">
-          ${[5,10,20].map(n=>`<option value="${n}" ${n===opsPageSize?'selected':''}>${n}</option>`).join('')}
+          ${[1,5,10,20].map(n=>`<option value="${n}" ${n===opsPageSize?'selected':''}>${n}</option>`).join('')}
         </select>条
       </label>
+      <button onclick="gotoPage(1)" ${opsPage<=1?'disabled':''}>⏮ 最新</button>
       <button onclick="gotoPage(${opsPage-1})" ${opsPage<=1?'disabled':''}>上一页</button>
       <span class="info">${opsPage} / ${pages}</span>
       <button onclick="gotoPage(${opsPage+1})" ${opsPage>=pages?'disabled':''}>下一页</button>
+      <button onclick="gotoPage(${pages})" ${opsPage>=pages?'disabled':''}>最早 ⏭</button>
     </span>`;
 }
 function gotoPage(p){
   const pages = Math.max(1, Math.ceil(opsAll.length / opsPageSize));
-  opsPage = Math.min(Math.max(1, p), pages);
+  const np = Math.min(Math.max(1, p), pages);
+  opsAnchor = (np > 1 && opsAll.length) ? (opsAll[(np-1)*opsPageSize]||{}).operation_id || null : null;
+  opsPage = np;
   renderOps(opsAll);
 }
 function changePageSize(n){
-  opsPageSize = Math.max(1, parseInt(n, 10) || 5);
+  opsPageSize = Math.max(1, parseInt(n, 10) || 1);
+  opsAnchor = null;
   opsPage = 1;
   renderOps(opsAll);
 }
