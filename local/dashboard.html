@@ -100,6 +100,16 @@
   .pager label{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;margin:0}
   .mini{padding:4px 9px;font-size:11px;border-radius:8px;margin:5px 0 0;display:block}
   td .mini{margin-top:5px}
+  /* 操作与回执：自动刷新状态与新增行高亮 */
+  .ops-card{overflow-x:auto;padding:10px 14px}
+  .live{display:inline-flex;align-items:center;gap:6px}
+  .livedot{width:7px;height:7px;border-radius:50%;background:var(--accent2);display:inline-block;animation:pulse 1.6s ease-in-out infinite}
+  .live.paused .livedot{background:var(--muted);animation:none}
+  .live.err .livedot{background:var(--danger);animation:none}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+  .ops-table tr.fresh{animation:rowFlash 3s ease-out}
+  @keyframes rowFlash{0%{background:rgba(59,130,246,.28)}100%{background:transparent}}
+  .ops-table tr.active-op td[data-label="状态"] .pill{animation:pulse 1.4s ease-in-out infinite}
   /* 车辆全状态分组 */
   .dcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:10px}
   .dcard h3{font-size:13px;font-weight:650;margin-bottom:10px;display:flex;align-items:center;gap:6px}
@@ -209,6 +219,20 @@
     <div class="actions" id="quick"></div>
   </section>
 
+  <section id="opsSec">
+    <div class="sec-h">
+      <h2>操作与回执</h2>
+      <span class="hint live" id="opsLive"><i class="livedot"></i>自动刷新中…</span>
+    </div>
+    <div class="card ops-card">
+      <table class="ops-table">
+        <thead><tr><th>时间</th><th>动作</th><th>状态</th><th>结果码</th><th>操作号</th></tr></thead>
+        <tbody id="ops"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+      </table>
+      <div class="pager" id="opsPager"></div>
+    </div>
+  </section>
+
   <section>
     <div class="sec-h"><h2>车辆全状态</h2><span class="hint">云端最近一次上报 · 未确认语义的状态码按原值显示</span></div>
     <div id="details"></div>
@@ -243,17 +267,6 @@
       <label>参数 JSON（无参数动作留空 <code>{}</code>）</label>
       <textarea id="paramsBox">{}</textarea>
       <div class="hint" id="schemaHint" style="margin-top:6px"></div>
-    </div>
-  </section>
-
-  <section>
-    <div class="sec-h"><h2>操作与回执</h2><span class="hint">accepted=受理，success=执行成功</span></div>
-    <div class="card" style="overflow-x:auto">
-      <table class="ops-table">
-        <thead><tr><th>时间</th><th>动作</th><th>状态</th><th>结果码</th><th>操作号</th></tr></thead>
-        <tbody id="ops"></tbody>
-      </table>
-      <div class="pager" id="opsPager"></div>
     </div>
   </section>
 </div>
@@ -399,7 +412,50 @@ function openMap(lat, lon){
 let opsAll = [];
 let opsPage = 1;
 let opsPageSize = 5;   // 默认每页 5 条
+let opsSig = '';
+let opsLoadedOnce = false;
+const knownOps = new Set();
+const freshOps = new Map();   // operation_id -> 高亮截止时间(ms)
+const LIVE_STATUS = new Set(['prepared','accepted','pending','intermediate']);
 const BLOCKING_STATUS = new Set(['prepared','accepted','pending','intermediate','uncertain','requires_vehicle_confirmation']);
+function updateOpsLive(mode){
+  const el = document.getElementById('opsLive');
+  if(!el) return;
+  if(mode === 'paused'){
+    el.className = 'hint live paused';
+    el.innerHTML = '<i class="livedot"></i>已暂停（页面在后台）';
+    return;
+  }
+  if(mode === 'err'){
+    el.className = 'hint live err';
+    el.innerHTML = '<i class="livedot"></i>自动刷新异常 · 自动重试中';
+    return;
+  }
+  const t = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+  el.className = 'hint live';
+  el.innerHTML = `<i class="livedot"></i>自动刷新中 · 共 ${opsAll.length} 条 · 更新于 ${t}`;
+}
+function setOps(ops){
+  ops = ops || [];
+  const sig = JSON.stringify(ops);
+  if(sig === opsSig) return false;
+  const now = Date.now();
+  for(const o of ops){
+    if(!knownOps.has(o.operation_id)){
+      if(opsLoadedOnce) freshOps.set(o.operation_id, now + 3000);
+      knownOps.add(o.operation_id);
+    }
+  }
+  if(freshOps.size > 100){
+    for(const [k, v] of freshOps){ if(v <= now) freshOps.delete(k); }
+  }
+  opsLoadedOnce = true;
+  opsSig = sig;
+  opsAll = ops;
+  renderOps(ops);
+  updateOpsLive('ok');
+  return true;
+}
 async function resolveOp(opId){
   if(!confirm('解除阻塞前请先核实车辆的实际状态：该指令云端无法确认是否已执行。\n\n解除只会释放本地指令通道，不会重发、也不会撤销原指令。\n\n已核对车辆，确认解除？')) return;
   try{
@@ -416,11 +472,15 @@ function renderOps(ops){
   if(opsPage < 1) opsPage = 1;
   const start = (opsPage - 1) * opsPageSize;
   const slice = opsAll.slice(start, start + opsPageSize);
+  const now = Date.now();
   document.getElementById('ops').innerHTML = slice.length? slice.map(o=>{
     const d=o.details||{};
     const btn = BLOCKING_STATUS.has(o.status)
       ? `<button class="mini" onclick="resolveOp('${esc(o.operation_id)}')">解除阻塞</button>` : '';
-    return `<tr><td class="mono" data-label="时间">${o.created?new Date(o.created*1000).toLocaleString('zh-CN'):'—'}</td>
+    const cls = [];
+    if(LIVE_STATUS.has(o.status)) cls.push('active-op');
+    if((freshOps.get(o.operation_id)||0) > now) cls.push('fresh');
+    return `<tr${cls.length?` class="${cls.join(' ')}"`:''}><td class="mono" data-label="时间">${o.created?new Date(o.created*1000).toLocaleString('zh-CN'):'—'}</td>
       <td data-label="动作"><code>${esc(o.action)}</code></td><td data-label="状态">${pill(o.status)}</td>
       <td class="mono" data-label="结果码">${esc(d.result_code||d.message||'—')}</td>
       <td class="mono" data-label="操作号">${esc(o.operation_id)}${btn}</td></tr>`;
@@ -542,17 +602,40 @@ async function load(){
     document.getElementById('dot').className='dot '+(o.state&&o.state.ok?'on':'off');
     document.getElementById('statText').textContent=(o.state&&o.state.ok)?'已连接 · 会话有效':'连接异常';
     if(o.state&&o.state.ok) renderState(o.state);
-    renderOps((o.operations||{}).operations||[]);
+    setOps((o.operations||{}).operations||[]);
   }catch(e){
     document.getElementById('dot').className='dot off';
     document.getElementById('statText').textContent='无法连接本机服务';
     toast('加载失败：'+e.message, true);
   }
 }
+// 操作与回执的动态刷新：轻量接口只读操作流水，4 秒一次；数据没变不重绘（不打断分页/点击）
+let opsPolling = false;
+async function pollOps(){
+  if(document.hidden){ updateOpsLive('paused'); return; }
+  if(opsPolling) return;
+  opsPolling = true;
+  try{
+    const r = await api('/api/operations');
+    if(r && r.ok && Array.isArray(r.operations)){
+      setOps(r.operations);
+      updateOpsLive('ok');
+    } else {
+      updateOpsLive('err');
+    }
+  }catch(e){
+    updateOpsLive('err');
+  }finally{ opsPolling = false; }
+}
 renderQuick();
 load();
 loadCatalog();
-setInterval(load, 60000);
+setInterval(pollOps, 4000);
+setInterval(()=>{ if(!document.hidden) load(); }, 60000);
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden) updateOpsLive('paused');
+  else pollOps();
+});
 </script>
 </body>
 </html>

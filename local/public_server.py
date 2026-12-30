@@ -503,6 +503,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/overview":
             ws.refresh_pending(a)
             self._json({"state": ws.brief_state(a), "operations": ws.brief_operations(a)})
+        elif path == "/api/operations":
+            # 轻量接口：只读本地操作流水 + 节流推进挂起回执，不拉云端车况，供前端高频自动刷新
+            ws.refresh_pending(a)
+            self._json(ws.brief_operations(a))
         elif path == "/api/catalog":
             cat = a.call_tool("get_control_catalog", {"profile": ws.PROFILE, "vehicle_id": ws.VEHICLE_ID})
             cat["executable"] = ws.EXECUTABLE

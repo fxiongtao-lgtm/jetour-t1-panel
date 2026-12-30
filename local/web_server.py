@@ -95,13 +95,34 @@ def get_adapter():
         return ADAPTER
 
 
+_OP_REFRESH_LOCK = threading.Lock()
+_OP_REFRESH_TS = {}
+
+
 def refresh_pending(a):
-    """只读刷新挂起的回执（推进 pending 到终态），绝不重发车控。"""
+    """只读刷新挂起的回执（推进 pending 到终态），绝不重发车控。
+
+    前端会高频轮询操作列表，这里按操作号做节流（默认 6 秒内不重复打云端），
+    避免频繁调用 get_operation 触发云端限流。
+    """
+    now = time.time()
     try:
         ops = a.call_tool("list_operations", {"profile": PROFILE})
         for op in (ops.get("data") or {}).get("operations", []):
-            if op.get("status") in ("pending", "accepted", "prepared", "intermediate", "uncertain"):
-                a.call_tool("get_operation", {"profile": PROFILE, "operation_id": op["operation_id"]})
+            status = op.get("status")
+            if status in ("pending", "accepted", "prepared", "intermediate", "uncertain"):
+                oid = op["operation_id"]
+                with _OP_REFRESH_LOCK:
+                    if now - _OP_REFRESH_TS.get(oid, 0) < 6:
+                        continue
+                    _OP_REFRESH_TS[oid] = now
+                    if len(_OP_REFRESH_TS) > 200:
+                        for k in [k for k, v in _OP_REFRESH_TS.items() if now - v > 3600]:
+                            _OP_REFRESH_TS.pop(k, None)
+                try:
+                    a.call_tool("get_operation", {"profile": PROFILE, "operation_id": oid})
+                except Exception:
+                    pass
     except Exception:
         pass
 
@@ -660,6 +681,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/overview":
             refresh_pending(a)
             self._json({"state": brief_state(a), "operations": brief_operations(a)})
+        elif path == "/api/operations":
+            # 轻量接口：只读本地操作流水 + 节流推进挂起回执，不拉云端车况，供前端高频自动刷新
+            refresh_pending(a)
+            self._json(brief_operations(a))
         elif path == "/api/catalog":
             cat = a.call_tool("get_control_catalog", {"profile": PROFILE, "vehicle_id": VEHICLE_ID})
             cat["executable"] = EXECUTABLE
