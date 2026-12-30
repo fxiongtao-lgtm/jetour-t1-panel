@@ -11,7 +11,9 @@
 import json
 import math
 import os
+import re
 import secrets
+import sqlite3
 import sys
 import threading
 import time
@@ -92,6 +94,46 @@ def refresh_pending(a):
                 a.call_tool("get_operation", {"profile": PROFILE, "operation_id": op["operation_id"]})
     except Exception:
         pass
+
+
+ACTIVE_OP_STATUSES = ("prepared", "accepted", "pending", "intermediate", "uncertain",
+                      "requires_vehicle_confirmation")
+
+
+def resolve_operation(op_id):
+    """人工核对车辆后，把阻塞中的操作标记为 checked 释放活动指令槽位。
+
+    只改本地流水状态，不发送、不重发、不撤销任何车控指令；与 CLI mark-checked 等价。
+    """
+    if not isinstance(op_id, str) or not re.fullmatch(r"op_[0-9a-f]{32}", op_id):
+        return {"ok": False, "error": "invalid_operation_id", "message": "操作号格式不正确。"}
+    try:
+        cfg = json.loads((HERE / "profiles.json").read_text(encoding="utf-8"))
+        db_path = Path(cfg.get("state_file") or "operations.sqlite3").expanduser()
+        if not db_path.is_absolute():
+            db_path = HERE / db_path
+    except Exception:
+        return {"ok": False, "error": "config_error", "message": "读取本地流水配置失败。"}
+    if not db_path.exists():
+        return {"ok": False, "error": "journal_missing", "message": "未找到本地操作流水。"}
+    db = sqlite3.connect(str(db_path), timeout=10)
+    try:
+        db.execute("PRAGMA busy_timeout=5000")
+        row = db.execute("SELECT status FROM operations WHERE id=? AND profile=?", (op_id, PROFILE)).fetchone()
+        if not row:
+            return {"ok": False, "error": "not_found", "message": "没有找到该操作记录。"}
+        prev = row[0]
+        if prev not in ACTIVE_OP_STATUSES:
+            return {"ok": False, "error": "not_blocking", "status": prev,
+                    "message": "该操作不在阻塞状态，无需解除。"}
+        db.execute("UPDATE operations SET status=?, details=? WHERE id=? AND status=?",
+                   ("checked", json.dumps({"operator_reported_vehicle_checked": True}), op_id, prev))
+        db.commit()
+        return {"ok": True, "operation_id": op_id, "previous_status": prev, "status": "checked"}
+    except Exception:
+        return {"ok": False, "error": "resolve_failed", "message": "更新本地流水失败，请稍后重试。"}
+    finally:
+        db.close()
 
 
 _CHARGE_TEXT = {0: "未充电", 1: "充电中", 2: "充电完成", 3: "未连接", 4: "充电故障"}
@@ -640,6 +682,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "invalid_parameters"}, 400)
                 return
             self._json(a.call_tool("get_operation", {"profile": PROFILE, "operation_id": op_id}))
+        elif path == "/api/resolve":
+            if data.get("confirm") is not True or data.get("vehicle_checked") is not True:
+                self._json({"ok": False, "error": "confirm_required",
+                            "message": "请先核实车辆状态，确认后再解除阻塞。"}, 400)
+                return
+            res = resolve_operation(data.get("operation_id"))
+            self._json(res, 200 if res.get("ok") else 400)
         else:
             self._json({"ok": False, "error": "not_found"}, 404)
 

@@ -443,6 +443,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "invalid_parameters"}, 400)
                 return
             self._json(a.call_tool("get_operation", {"profile": ws.PROFILE, "operation_id": op_id}))
+        elif path == "/api/resolve":
+            if data.get("confirm") is not True or data.get("vehicle_checked") is not True:
+                self._json({"ok": False, "error": "confirm_required",
+                            "message": "请先核实车辆状态，确认后再解除阻塞。"}, 400)
+                return
+            op_id = data.get("operation_id") if isinstance(data.get("operation_id"), str) else ""
+            res = ws.resolve_operation(op_id)
+            audit("resolve", ip, f"op={op_id or '-'} ok={res.get('ok')} prev={res.get('previous_status', '-')}")
+            self._json(res, 200 if res.get("ok") else 400)
         else:
             self._json({"ok": False, "error": "not_found"}, 404)
 

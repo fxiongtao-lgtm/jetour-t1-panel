@@ -90,6 +90,8 @@
   .pager button{padding:6px 11px;font-size:12px;border-radius:8px}
   .pager select{padding:6px 8px;font-size:12px}
   .pager label{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;margin:0}
+  .mini{padding:4px 9px;font-size:11px;border-radius:8px;margin:5px 0 0;display:block}
+  td .mini{margin-top:5px}
   /* 车辆全状态分组 */
   .dcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:10px}
   .dcard h3{font-size:13px;font-weight:650;margin-bottom:10px;display:flex;align-items:center;gap:6px}
@@ -298,6 +300,8 @@ function toast(msg, err=false){
 }
 function pill(status, label){
   const map={success:['ok','成功'],accepted:['mid','已受理'],pending:['mid','执行中'],
+             prepared:['mid','已准备'],intermediate:['mid','执行中'],uncertain:['bad','未确认'],
+             requires_vehicle_confirmation:['bad','待人工核对'],checked:['ok','已核对'],
              CMD_SUCCEED:['ok','成功'],CMD_PROCESSING:['mid','执行中'],
              failed:['bad','失败'],rejected:['bad','拒绝']};
   const [cls,txt]=map[status]||['mid',status||'未知'];
@@ -387,6 +391,15 @@ function openMap(lat, lon){
 let opsAll = [];
 let opsPage = 1;
 let opsPageSize = 5;   // 默认每页 5 条
+const BLOCKING_STATUS = new Set(['prepared','accepted','pending','intermediate','uncertain','requires_vehicle_confirmation']);
+async function resolveOp(opId){
+  if(!confirm('解除阻塞前请先核实车辆的实际状态：该指令云端无法确认是否已执行。\n\n解除只会释放本地指令通道，不会重发、也不会撤销原指令。\n\n已核对车辆，确认解除？')) return;
+  try{
+    const r = await api('/api/resolve',{method:'POST',body:JSON.stringify({operation_id:opId, confirm:true, vehicle_checked:true})});
+    if(r.ok){ toast('已解除阻塞，可以重新下发指令'); await load(); }
+    else toast('解除失败：'+(r.message||r.error||'未知'), true);
+  }catch(e){ toast('网络异常：'+e.message, true); }
+}
 function renderOps(ops){
   opsAll = ops || [];
   const total = opsAll.length;
@@ -397,10 +410,12 @@ function renderOps(ops){
   const slice = opsAll.slice(start, start + opsPageSize);
   document.getElementById('ops').innerHTML = slice.length? slice.map(o=>{
     const d=o.details||{};
+    const btn = BLOCKING_STATUS.has(o.status)
+      ? `<button class="mini" onclick="resolveOp('${esc(o.operation_id)}')">解除阻塞</button>` : '';
     return `<tr><td class="mono" data-label="时间">${o.created?new Date(o.created*1000).toLocaleString('zh-CN'):'—'}</td>
       <td data-label="动作"><code>${esc(o.action)}</code></td><td data-label="状态">${pill(o.status)}</td>
       <td class="mono" data-label="结果码">${esc(d.result_code||d.message||'—')}</td>
-      <td class="mono" data-label="操作号">${esc(o.operation_id)}</td></tr>`;
+      <td class="mono" data-label="操作号">${esc(o.operation_id)}${btn}</td></tr>`;
   }).join('') : '<tr><td colspan="5" class="empty" data-label="">暂无操作记录</td></tr>';
   renderOpsPager(total, pages, start + 1, Math.min(start + opsPageSize, total));
 }

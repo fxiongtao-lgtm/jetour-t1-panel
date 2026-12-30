@@ -41,6 +41,13 @@ python local\public_server.py set-password     :: 设置访问口令（≥10 位
 python local\public_server.py enable-totp      :: 可选：启用 TOTP 动态码，扫码/手输密钥进验证器
 ```
 
+并新建 `local/.env.local` 写入本车 `vehicle_id`（源码不再硬编码，缺失会报 `vehicle_not_found`）：
+
+```
+JETOUR_VEHICLE_ID=v_xxxxxxxxxxxxxxxx
+```
+（`vehicle_id` 可通过 SDK `list_vehicles` 查询；也可用同名环境变量代替。）
+
 ## 4. 启动与 TLS
 
 ### 方式 A（推荐）：Caddy / Nginx 反代 + 正式证书
