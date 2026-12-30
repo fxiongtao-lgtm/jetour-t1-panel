@@ -112,6 +112,27 @@
   .ops-table tr.active-op td[data-label="状态"] .pill{animation:pulse 1.4s ease-in-out infinite}
   .act-name{font-size:13px;font-weight:600;line-height:1.35}
   .act-code{display:block;font-family:ui-monospace,Consolas,monospace;font-size:10px;color:var(--muted);margin-top:1px}
+  /* 顶部「操作与回执」摘要卡 */
+  .op-card{position:relative;cursor:pointer;overflow:hidden;padding-left:20px;
+    background:linear-gradient(135deg,var(--panel) 0%,var(--panel2) 100%);transition:transform .18s,border-color .18s}
+  .op-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
+  .op-card[data-tone="ok"]::before{background:linear-gradient(180deg,var(--accent2),#4ade80)}
+  .op-card[data-tone="bad"]::before{background:linear-gradient(180deg,var(--danger),#f87171)}
+  .op-card[data-tone="mid"]::before{background:linear-gradient(180deg,var(--warn),#fbbf24)}
+  .op-card:hover{transform:translateY(-2px);border-color:var(--accent)}
+  .op-card .op-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+  .op-card .op-live{display:inline-flex;align-items:center;gap:5px;font-size:10px;white-space:nowrap}
+  .op-card .op-title{font-size:17px;font-weight:700;margin-top:9px;line-height:1.35;letter-spacing:-.2px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .op-card .op-meta{display:flex;align-items:center;gap:9px;margin-top:9px;flex-wrap:wrap}
+  .op-card .op-time{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted)}
+  .op-card .op-msg{font-size:11px;color:var(--muted);margin-top:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .op-card .op-more{margin-top:11px;padding-top:9px;border-top:1px dashed var(--line);
+    display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:var(--accent)}
+  .op-card .op-id{font-family:ui-monospace,Consolas,monospace;font-size:10px;color:var(--muted);
+    max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .op-card .op-more .go{white-space:nowrap;font-weight:600}
+  .op-card .op-empty{font-size:14px;font-weight:600;color:var(--muted);padding:16px 0 12px}
   /* 车辆全状态分组 */
   .dcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:10px}
   .dcard h3{font-size:13px;font-weight:650;margin-bottom:10px;display:flex;align-items:center;gap:6px}
@@ -190,6 +211,14 @@
     .ops-table td::before{content:attr(data-label);color:var(--muted);font-size:11px;flex-shrink:0;text-align:left}
     .ops-table td.empty{display:block;text-align:center;padding:10px 0}
     .ops-table td.empty::before{content:none}
+    .op-card{padding-left:17px}
+    .op-card .op-title{font-size:15px;margin-top:7px}
+    .op-card .op-head{font-size:11px}
+    .op-card .op-meta{gap:7px;margin-top:7px}
+    .op-card .op-msg{margin-top:7px}
+    .op-card .op-more{margin-top:9px;padding-top:7px}
+    .op-card .op-id{display:none}
+    .op-card .op-empty{font-size:13px;padding:12px 0 8px}
     .pager{align-items:flex-start}
     .pager .btns{width:100%}
     .pager button{padding:8px 12px}
@@ -366,14 +395,13 @@ function renderState(st){
     `<div class="card"><div class="k"><span>车门中控锁</span>🚪</div>
        <div class="v" style="font-size:22px">${locked==='locked'?pill('success','已上锁'):locked==='unlocked'?pill('failed','已解锁'):pill('mid','未知')}</div>
        <div class="foot">door_lock = ${esc(locked||'unknown')}</div></div>`,
-    `<div class="card"><div class="k"><span>发动机 / 空调</span>⚙️</div>
-       <div class="v" style="font-size:18px">${s.engine==='unknown'&&s.air==='unknown'?'<span class="pill mid">未知</span>':`引擎 ${esc(s.engine||'—')} · 空调 ${esc(s.air||'—')}`}</div>
-       <div class="foot">云端快照未给可确认状态时显示未知</div></div>`,
+    `<div class="card op-card" id="opCard" data-tone="" onclick="gotoOps()" title="点击查看全部操作与回执"></div>`,
     `<div class="card"><div class="k"><span>车况上报</span>🕒</div>
        <div class="v" style="font-size:16px">${s.data_time?new Date(s.data_time).toLocaleString('zh-CN'):'—'}</div>
        <div class="foot">云端最近一次快照，非实时物理状态</div></div>`,
   ];
   document.getElementById('cards').innerHTML = cards.join('');
+  renderOpCard();
   renderDetails(st.details, st.raw);
   document.getElementById('tyres').innerHTML = (st.tyres||[]).map(t=>
     `<div class="tyre"><div class="p">${esc(t.pos)}</div><div class="val">${t.kpa==null?'—':t.kpa}<small> kPa</small></div></div>`).join('')
@@ -491,6 +519,35 @@ async function resolveOp(opId){
     else toast('解除失败：'+(r.message||r.error||'未知'), true);
   }catch(e){ toast('网络异常：'+e.message, true); }
 }
+function opTone(status){
+  if(['success','checked','CMD_SUCCEED'].includes(status)) return 'ok';
+  if(['failed','rejected','uncertain','requires_vehicle_confirmation'].includes(status)) return 'bad';
+  return 'mid';
+}
+function gotoOps(){
+  const s=document.getElementById('opsSec');
+  if(s) s.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renderOpCard(){
+  const el=document.getElementById('opCard');
+  if(!el) return;
+  const o=(opsAll||[])[0];
+  if(!o){
+    el.dataset.tone='';
+    el.innerHTML=`<div class="op-head"><span>操作与回执</span><span class="op-live"><i class="livedot"></i>实时</span></div>
+      <div class="op-empty">暂无操作记录</div>
+      <div class="op-more"><span>下发指令后在此显示最新回执</span><span class="go">›</span></div>`;
+    return;
+  }
+  const d=o.details||{};
+  const msg=d.message||d.result_code||'';
+  el.dataset.tone=opTone(o.status);
+  el.innerHTML=`<div class="op-head"><span>操作与回执</span><span class="op-live"><i class="livedot"></i>最新一条</span></div>
+    <div class="op-title">${esc(o.label||o.action)}</div>
+    <div class="op-meta">${pill(o.status)}<span class="op-time" title="${esc(fullTime(o.created))}">${fmtTime(o.created)}</span></div>
+    <div class="op-msg" title="${esc(msg)}">${esc(msg)||'回执已记录'}</div>
+    <div class="op-more"><span class="op-id">${esc(o.operation_id||'')}</span><span class="go">查看全部 ›</span></div>`;
+}
 function renderOps(ops){
   opsAll = ops || [];
   const total = opsAll.length;
@@ -518,6 +575,7 @@ function renderOps(ops){
       <td class="mono" data-label="操作号">${esc(o.operation_id)}${btn}</td></tr>`;
   }).join('') : '<tr><td colspan="5" class="empty" data-label="">暂无操作记录</td></tr>';
   renderOpsPager(total, pages, start + 1, Math.min(start + opsPageSize, total));
+  renderOpCard();
 }
 function renderOpsPager(total, pages, from, to){
   const el = document.getElementById('opsPager');
