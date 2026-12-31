@@ -45,8 +45,14 @@
   .sub{font-size:12px;color:var(--muted);margin-top:2px}
   .tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px}
-  .dot.on{background:var(--accent2);box-shadow:0 0 8px var(--accent2)}
+  .dot.on{background:var(--accent2);box-shadow:0 0 8px var(--accent2);animation:dotBreath 1.8s ease-in-out infinite}
+  .dot.on.paused{animation:none;box-shadow:none;background:var(--muted)}
   .dot.off{background:var(--danger)}
+  @keyframes dotBreath{
+    0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.6);opacity:1}
+    50%{box-shadow:0 0 0 6px rgba(34,197,94,0);opacity:.6}
+  }
+  @media (prefers-reduced-motion: reduce){ .dot.on{animation:none} }
   .status{font-size:12px;color:var(--muted);white-space:nowrap}
   button{font-family:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:9px 14px;font-size:13px;transition:.15s}
   button:hover{border-color:var(--accent);transform:translateY(-1px)}
@@ -54,15 +60,6 @@
   button:disabled{opacity:.5;cursor:not-allowed;transform:none}
   .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .btn-primary:hover{background:#2563eb}
-  /* 刷新车况：绿色呼吸闪烁，提示车况在实时自动刷新 */
-  .btn-refresh{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600;
-    animation:breathGlow 2s ease-in-out infinite}
-  .btn-refresh:hover{animation:none;background:#16a34a;border-color:#16a34a;box-shadow:0 0 0 5px rgba(34,197,94,.28)}
-  @keyframes breathGlow{
-    0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.55);filter:brightness(1)}
-    50%{box-shadow:0 0 0 8px rgba(34,197,94,0);filter:brightness(1.12)}
-  }
-  @media (prefers-reduced-motion: reduce){ .btn-refresh{animation:none} }
   .btn-danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
   .btn-danger:hover{background:#dc2626}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
@@ -260,7 +257,7 @@
     </div>
     <div class="tools">
       <span class="status"><span class="dot" id="dot"></span><span id="statText">连接中…</span></span>
-      <button class="btn-refresh" onclick="load(true)">刷新车况</button>
+      <button onclick="load(true)">刷新车况</button>
     </div>
   </header>
 
@@ -741,8 +738,8 @@ async function confirmSend(){
   }catch(e){ toast('网络异常：'+e.message, true); }
   finally{ btn.disabled=false; btn.textContent='确认下发'; }
 }
-function setConn(ok, text){
-  document.getElementById('dot').className='dot '+(ok?'on':'off');
+function setConn(ok, text, paused=false){
+  document.getElementById('dot').className='dot '+(ok?(paused?'on paused':'on'):'off');
   document.getElementById('statText').textContent=text;
 }
 async function load(force=false){
@@ -762,7 +759,7 @@ async function load(force=false){
 let stateSig = '';
 let statePolling = false;
 async function pollState(){
-  if(document.hidden){ setConn(true, '已暂停（页面在后台）'); return; }
+  if(document.hidden){ setConn(true, '已暂停（页面在后台）', true); return; }
   if(statePolling) return;
   statePolling = true;
   try{
@@ -802,7 +799,7 @@ loadCatalog();
 setInterval(pollState, 4000);
 setInterval(pollOps, 4000);
 document.addEventListener('visibilitychange', ()=>{
-  if(document.hidden){ updateOpsLive('paused'); setConn(true, '已暂停（页面在后台）'); }
+  if(document.hidden){ updateOpsLive('paused'); setConn(true, '已暂停（页面在后台）', true); }
   else { pollOps(); pollState(); }
 });
 </script>
