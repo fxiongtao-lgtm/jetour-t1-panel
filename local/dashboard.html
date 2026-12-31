@@ -251,7 +251,7 @@
     </div>
     <div class="tools">
       <span class="status"><span class="dot" id="dot"></span><span id="statText">连接中…</span></span>
-      <button onclick="load()">刷新车况</button>
+      <button onclick="load(true)">刷新车况</button>
     </div>
   </header>
 
@@ -732,18 +732,42 @@ async function confirmSend(){
   }catch(e){ toast('网络异常：'+e.message, true); }
   finally{ btn.disabled=false; btn.textContent='确认下发'; }
 }
-async function load(){
+function setConn(ok, text){
+  document.getElementById('dot').className='dot '+(ok?'on':'off');
+  document.getElementById('statText').textContent=text;
+}
+async function load(force=false){
   try{
-    const o=await api('/api/overview');
-    document.getElementById('dot').className='dot '+(o.state&&o.state.ok?'on':'off');
-    document.getElementById('statText').textContent=(o.state&&o.state.ok)?'已连接 · 会话有效':'连接异常';
-    if(o.state&&o.state.ok) renderState(o.state);
+    const o=await api('/api/overview'+(force?'?force=1':''));
+    const good=o.state&&o.state.ok;
+    setConn(good, good?'已连接 · 会话有效':'连接异常');
+    if(good){ stateSig=JSON.stringify(o.state); renderState(o.state); }
     setOps((o.operations||{}).operations||[]);
   }catch(e){
-    document.getElementById('dot').className='dot off';
-    document.getElementById('statText').textContent='无法连接本机服务';
+    setConn(false, '无法连接本机服务');
     toast('加载失败：'+e.message, true);
   }
+}
+// 车况自动实时刷新：轻量接口 /api/state（服务端 10 秒节流缓存），4 秒一次，
+// 与操作与回执一致：数据没变不重绘、页面切到后台自动暂停、异常静默重试
+let stateSig = '';
+let statePolling = false;
+async function pollState(){
+  if(document.hidden){ setConn(true, '已暂停（页面在后台）'); return; }
+  if(statePolling) return;
+  statePolling = true;
+  try{
+    const r = await api('/api/state');
+    if(r && r.ok){
+      const sig = JSON.stringify(r);
+      if(sig !== stateSig){ stateSig = sig; renderState(r); }
+      setConn(true, '已连接 · 实时刷新中');
+    } else {
+      setConn(false, '车况刷新异常 · 重试中');
+    }
+  }catch(e){
+    setConn(false, '车况刷新异常 · 重试中');
+  }finally{ statePolling = false; }
 }
 // 操作与回执的动态刷新：轻量接口只读操作流水，4 秒一次；数据没变不重绘（不打断分页/点击）
 let opsPolling = false;
@@ -766,11 +790,11 @@ async function pollOps(){
 renderQuick();
 load();
 loadCatalog();
+setInterval(pollState, 4000);
 setInterval(pollOps, 4000);
-setInterval(()=>{ if(!document.hidden) load(); }, 60000);
 document.addEventListener('visibilitychange', ()=>{
-  if(document.hidden) updateOpsLive('paused');
-  else pollOps();
+  if(document.hidden){ updateOpsLive('paused'); setConn(true, '已暂停（页面在后台）'); }
+  else { pollOps(); pollState(); }
 });
 </script>
 </body>

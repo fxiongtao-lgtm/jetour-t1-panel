@@ -393,6 +393,31 @@ def brief_state(a):
     }
 
 
+# 车况自动刷新：前端 4 秒轮询，服务端 10 秒节流缓存，避免高频请求压垮云端接口
+_STATE_CACHE = {"ts": 0.0, "data": None}
+_STATE_BUSY = threading.Lock()
+_STATE_TTL = 10
+
+
+def cached_state(a, force=False):
+    """带节流缓存的车况；失败时回退上次成功结果。force=True 强制拉云端。"""
+    now = time.time()
+    cache = _STATE_CACHE
+    if not force and cache["data"] is not None and (now - cache["ts"]) < _STATE_TTL:
+        return cache["data"]
+    if not _STATE_BUSY.acquire(blocking=force):
+        return cache["data"] if cache["data"] is not None else brief_state(a)
+    try:
+        st = brief_state(a)
+        if st.get("ok"):
+            cache["data"] = st
+            cache["ts"] = time.time()
+            return st
+        return cache["data"] if cache["data"] is not None else st
+    finally:
+        _STATE_BUSY.release()
+
+
 def journal_db_path():
     """本地操作流水 SQLite 路径（profiles.json 的 state_file）。"""
     try:
@@ -749,9 +774,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": "forbidden"}, 403)
             return
         a = get_adapter()
+        qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+        force = "force=1" in qs
         if path == "/api/overview":
             refresh_pending(a)
-            self._json({"state": brief_state(a), "operations": brief_operations(a)})
+            self._json({"state": cached_state(a, force=force), "operations": brief_operations(a)})
+        elif path == "/api/state":
+            # 车况自动刷新：服务端 10 秒节流缓存，前端 4 秒轮询，数据无变化不重绘
+            self._json(cached_state(a, force=force))
         elif path == "/api/operations":
             # 轻量接口：只读本地操作流水 + 节流推进挂起回执，不拉云端车况，供前端高频自动刷新
             refresh_pending(a)

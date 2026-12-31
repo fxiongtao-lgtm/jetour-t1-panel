@@ -500,9 +500,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": "forbidden"}, 403)
             return
         a = ws.get_adapter()
+        qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+        force = "force=1" in qs
         if path == "/api/overview":
             ws.refresh_pending(a)
-            self._json({"state": ws.brief_state(a), "operations": ws.brief_operations(a)})
+            self._json({"state": ws.cached_state(a, force=force), "operations": ws.brief_operations(a)})
+        elif path == "/api/state":
+            # 车况自动刷新：服务端 10 秒节流缓存，前端 4 秒轮询，数据无变化不重绘
+            self._json(ws.cached_state(a, force=force))
         elif path == "/api/operations":
             # 轻量接口：只读本地操作流水 + 节流推进挂起回执，不拉云端车况，供前端高频自动刷新
             ws.refresh_pending(a)
