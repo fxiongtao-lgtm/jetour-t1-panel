@@ -54,6 +54,15 @@
   button:disabled{opacity:.5;cursor:not-allowed;transform:none}
   .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
   .btn-primary:hover{background:#2563eb}
+  /* 刷新车况：绿色呼吸闪烁，提示车况在实时自动刷新 */
+  .btn-refresh{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600;
+    animation:breathGlow 2s ease-in-out infinite}
+  .btn-refresh:hover{animation:none;background:#16a34a;border-color:#16a34a;box-shadow:0 0 0 5px rgba(34,197,94,.28)}
+  @keyframes breathGlow{
+    0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.55);filter:brightness(1)}
+    50%{box-shadow:0 0 0 8px rgba(34,197,94,0);filter:brightness(1.12)}
+  }
+  @media (prefers-reduced-motion: reduce){ .btn-refresh{animation:none} }
   .btn-danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
   .btn-danger:hover{background:#dc2626}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
@@ -251,7 +260,7 @@
     </div>
     <div class="tools">
       <span class="status"><span class="dot" id="dot"></span><span id="statText">连接中…</span></span>
-      <button onclick="load(true)">刷新车况</button>
+      <button class="btn-refresh" onclick="load(true)">刷新车况</button>
     </div>
   </header>
 

@@ -339,8 +339,9 @@ def render_dashboard(html, csrf):
         ("本机桥接 · 数据不出本机 · 车控需二次确认", "公网部署 · 登录鉴权 · 车控需二次确认"),
         ("最近一次车况上报 · 仅本机可见", "最近一次车况上报 · 仅登录后可见"),
         ("无法连接本机服务", "无法连接服务"),
-        ('<button onclick="load()">刷新车况</button>',
-         '<button onclick="load()">刷新车况</button><button onclick="logout()">退出登录</button>'),
+        # 用稳定的按钮文字作锚点，避免刷新按钮 onclick 变化时把「退出登录」改丢
+        ('刷新车况</button>',
+         '刷新车况</button><button onclick="logout()">退出登录</button>'),
     ]
     for a, b in repl:
         html = html.replace(a, b)
